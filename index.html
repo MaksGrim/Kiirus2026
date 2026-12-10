@@ -1119,6 +1119,25 @@
     margin-bottom: 12px;
   }
 
+
+  .app-nav {
+    flex-wrap: wrap;
+  }
+  .app-tab.tg-tab {
+    background: rgba(36, 161, 222, 0.14);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #7dd3fc;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .app-tab.tg-tab:hover, .app-tab.tg-tab:active {
+    background: #24A1DE;
+    border-color: #24A1DE;
+    color: #ffffff;
+  }
+
 </style>
 </head>
 <body>
@@ -1129,6 +1148,7 @@
   <button class="app-tab weight-tab" id="tabWeightBtn" onclick="switchAppTab('weight')">⚖️ Весовые нормы</button>
   <button class="app-tab tem-tab" id="tabTemBtn" onclick="switchAppTab('tem')">🚂 TEM TMH</button>
   <button class="app-tab c30m-tab" id="tabC30mBtn" onclick="switchAppTab('c30m')">🚆 C30M</button>
+  <a class="app-tab tg-tab" id="tabTgExamBtn" href="https://t.me/vedurijuht_ee_test_bot" target="_blank" rel="noopener noreferrer" title="Открыть Telegram-бот Vedurijuhieksam">🤖 Verurijuhieksam ↗</a>
 </div>
 
 <div id="kiirusView">
