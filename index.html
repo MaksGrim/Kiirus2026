@@ -1029,6 +1029,96 @@
     background: rgba(56, 189, 248, 0.07);
   }
 
+
+  .peregon-box {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+  }
+  .peregon-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--accent);
+    margin-bottom: 9px;
+  }
+  .peregon-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 8px;
+    align-items: center;
+  }
+  @media (max-width: 520px) {
+    .peregon-row {
+      grid-template-columns: 1fr;
+    }
+    .peregon-swap {
+      justify-self: center;
+    }
+  }
+  .peregon-inp {
+    width: 100%;
+    height: 44px;
+    background: rgba(11, 17, 32, 0.72);
+    border: 1.5px solid var(--card-border);
+    color: var(--text);
+    font-size: 16px;
+    padding: 9px 12px;
+    border-radius: 11px;
+    outline: none;
+  }
+  .peregon-inp:focus {
+    border-color: var(--accent);
+  }
+  .peregon-swap {
+    height: 40px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: rgba(56, 189, 248, 0.12);
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .peregon-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 9px;
+  }
+  .peregon-btn {
+    flex: 1;
+    height: 42px;
+    background: var(--accent);
+    color: #0b1120;
+    border: none;
+    border-radius: 11px;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .peregon-reset {
+    height: 42px;
+    padding: 0 14px;
+    background: rgba(255,255,255,0.07);
+    color: var(--muted);
+    border: 1px solid var(--card-border);
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .peregon-banner {
+    background: var(--card);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+
 </style>
 </head>
 <body>
@@ -1061,6 +1151,25 @@
 </div>
 
 <div class="container">
+  <div class="peregon-box" id="peregonBox">
+    <div class="peregon-title">Поиск по перегону (в обоих направлениях)</div>
+    <div class="peregon-row">
+      <div class="search-wrap">
+        <input type="text" id="pFromInput" class="peregon-inp" placeholder="От (станция / пункт)..." autocomplete="off" oninput="onPeregonInput('from')" onfocus="onPeregonInput('from')">
+        <div class="dropdown" id="pFromDropdown"></div>
+      </div>
+      <button type="button" class="peregon-swap" onclick="swapPeregonStations()" title="Поменять местами">⇄</button>
+      <div class="search-wrap">
+        <input type="text" id="pToInput" class="peregon-inp" placeholder="До (станция / пункт)..." autocomplete="off" oninput="onPeregonInput('to')" onfocus="onPeregonInput('to')">
+        <div class="dropdown" id="pToDropdown"></div>
+      </div>
+    </div>
+    <div class="peregon-actions">
+      <button type="button" class="peregon-btn" onclick="searchPeregonBothWays()">Показать перегон (оба направления)</button>
+      <button type="button" class="peregon-reset" onclick="clearPeregonInputs()">Очистить</button>
+    </div>
+  </div>
+
   <div class="recent-box" id="recentBox">
     <div class="section-label">Быстрый выбор / Недавние</div>
     <div class="chips" id="recentChips"></div>
@@ -1068,7 +1177,7 @@
 
   <div id="contentArea">
     <div class="empty-state">
-      Введите станцию, перегон или участок через тире (например, <b>Tamsalu</b>, <b>Kehra - Vägeva</b>, <b>Tallinn-Balti - Tartu</b>, <b>Kehra - Pärnu</b>) и выберите вариант в списке.
+      Выберите <b>станцию</b> или <b>перегон</b> из верхнего списка либо укажите две соседние станции перегона (<b>От</b> и <b>До</b>) — данные отображаются сразу для обоих направлений движения.
     </div>
   </div>
 </div>
@@ -1410,7 +1519,7 @@ function renderLocation(name) {
   let html = `
     <div class="loc-header">
       <div class="loc-title-row">
-        <div class="loc-title">${name}</div>
+        <div class="loc-title">${!info.isStation && name.includes(" - ") ? name.replace(" - ", " ⇄ ") : name}</div>
         <div style="display:flex;gap:5px;">${infraBadges}</div>
       </div>
       <div class="loc-dir">${allDirsStr}</div>
@@ -1550,174 +1659,253 @@ function setFilter(lbl) {
 const searchInput = document.getElementById("searchInput");
 const dropdown = document.getElementById("dropdown");
 
-const _netLocs = Array.from(new Set(DB.map(r => r.loc)));
-const _stationLocs = Array.from(new Set(DB.filter(r => r.st === 1).map(r => r.loc)));
-const _netDirSeqs = {};
+const _peregonPairsList = [];
+const _peregonPairKeys = new Set();
 DB.forEach(r => {
-  (r.dirs || []).forEach(d => {
-    if (!_netDirSeqs[d]) _netDirSeqs[d] = [];
-    if (!_netDirSeqs[d].includes(r.loc)) _netDirSeqs[d].push(r.loc);
-  });
-});
-if (Array.isArray(_netDirSeqs["TARTU - KOIDULA SUUND"])) {
-  const sTk = _netDirSeqs["TARTU - KOIDULA SUUND"].filter(x => x !== "Koidula");
-  sTk.push("Koidula");
-  _netDirSeqs["TARTU - KOIDULA SUUND"] = sTk;
-}
-const _netAdj = {};
-function _addNetEdge(a, b) {
-  if (!_netLocs.includes(a) || !_netLocs.includes(b)) return;
-  if (!_netAdj[a]) _netAdj[a] = new Set();
-  if (!_netAdj[b]) _netAdj[b] = new Set();
-  _netAdj[a].add(b);
-  _netAdj[b].add(a);
-}
-Object.values(_netDirSeqs).forEach(seq => {
-  for (let i = 0; i < seq.length - 1; i++) _addNetEdge(seq[i], seq[i + 1]);
-});
-[
-  ["Tallinn-Balti", "Tallinn - Ülemiste"],
-  ["Tallinn-Balti", "TallinnBalti - TallinnVäike"],
-  ["TallinnBalti - TallinnVäike", "Tallinn-Väike"],
-  ["Ülemiste", "Ülemiste - Lagedi"],
-  ["Ülemiste", "Ülemiste - Blokkpost"],
-  ["Ülemiste", "Liiva - Ülemiste sissesõidufoor"],
-  ["Lagedi", "Lagedi - Raasiku"],
-  ["Lagedi", "Lagedi - Blokkpost 4 km"],
-  ["Tapa", "Aegviidu - Tapa"],
-  ["Tapa", "Tapa - Kadrina"],
-  ["Tapa", "Tapa - Nõmmküla"],
-  ["Lelle", "Rapla - Lelle"],
-  ["Lelle", "Lelle - Türi"],
-  ["Lelle", "Lelle - Tootsi"],
-  ["Tartu", "Kärkna - Tartu"],
-  ["Tartu", "Tartu - Ropka"],
-  ["Tartu", "Tartu - Reola"],
-  ["Valga", "Sangaste - Valga"],
-  ["Valga", "Lugaži - Valga"],
-  ["Valga", "Valga - Karula"],
-  ["Koidula", "Orava - Koidula"],
-  ["Koidula", "Piusa - Koidula"]
-].forEach(pair => _addNetEdge(pair[0], pair[1]));
-
-function resolveLocToken(tok) {
-  const t = String(tok || "").trim().toLowerCase();
-  if (!t) return null;
-  const exactSt = _stationLocs.find(n => n.toLowerCase() === t);
-  if (exactSt) return exactSt;
-  const exactAny = _netLocs.find(n => n.toLowerCase() === t);
-  if (exactAny) return exactAny;
-  const stStarts = _stationLocs.filter(n => n.toLowerCase().startsWith(t));
-  if (stStarts.length) return stStarts[0];
-  const anyStarts = _netLocs.filter(n => n.toLowerCase().startsWith(t));
-  if (anyStarts.length) return anyStarts[0];
-  const stIncl = _stationLocs.filter(n => n.toLowerCase().includes(t));
-  if (stIncl.length) return stIncl[0];
-  const anyIncl = _netLocs.filter(n => n.toLowerCase().includes(t));
-  return anyIncl[0] || null;
-}
-
-function findRoutePath(fromName, toName) {
-  if (!fromName || !toName || !_netAdj[fromName] || !_netAdj[toName]) return null;
-  if (fromName === toName) return [fromName];
-  const q = [[fromName, [fromName]]];
-  const vis = new Set([fromName]);
-  while (q.length) {
-    const [curr, path] = q.shift();
-    const nexts = Array.from(_netAdj[curr] || []).sort();
-    for (const nxt of nexts) {
-      if (nxt === toName) return path.concat(nxt);
-      if (!vis.has(nxt)) {
-        vis.add(nxt);
-        q.push([nxt, path.concat(nxt)]);
+  if (r.st === 0 && r.loc && r.loc.includes(" - ")) {
+    const parts = r.loc.split(" - ", 2).map(s => s.trim());
+    if (parts.length === 2 && parts[0] && parts[1]) {
+      const k = parts[0].toLowerCase() + "||" + parts[1].toLowerCase();
+      if (!_peregonPairKeys.has(k)) {
+        _peregonPairKeys.add(k);
+        _peregonPairsList.push({ a: parts[0], b: parts[1], loc: r.loc });
       }
     }
   }
-  return null;
+});
+
+const _peregonNodes = Array.from(new Set(
+  _peregonPairsList.flatMap(p => [p.a, p.b])
+)).sort((a, b) => a.localeCompare(b));
+
+function getConnectedPeregonNodes(otherName) {
+  const o = String(otherName || "").trim().toLowerCase();
+  if (!o) return null;
+  const exactOther = _peregonNodes.find(n => n.toLowerCase() === o);
+  const target = exactOther ? exactOther.toLowerCase() : o;
+  const neighbors = new Set();
+  _peregonPairsList.forEach(p => {
+    if (p.a.toLowerCase() === target) neighbors.add(p.b);
+    if (p.b.toLowerCase() === target) neighbors.add(p.a);
+  });
+  return neighbors.size ? Array.from(neighbors).sort((a, b) => a.localeCompare(b)) : null;
 }
 
-function renderRangeSection(fromName, toName) {
-  const path = findRoutePath(fromName, toName);
-  currentLocation = null;
-  document.getElementById("dropdown").style.display = "none";
-  if (!path) {
-    document.getElementById("contentArea").innerHTML = `<div class="empty-state">Участок <b>${fromName} — ${toName}</b> не найден.</div>`;
+function resolvePeregonNode(rawVal) {
+  const q = String(rawVal || "").trim().toLowerCase();
+  if (!q) return null;
+  const exact = _peregonNodes.find(n => n.toLowerCase() === q);
+  if (exact) return exact;
+  const starts = _peregonNodes.filter(n => n.toLowerCase().startsWith(q));
+  if (starts.length) return starts[0];
+  const incl = _peregonNodes.filter(n => n.toLowerCase().includes(q));
+  return incl[0] || null;
+}
+
+function onPeregonInput(which) {
+  const inpId = which === "from" ? "pFromInput" : "pToInput";
+  const ddId = which === "from" ? "pFromDropdown" : "pToDropdown";
+  const otherId = which === "from" ? "pToInput" : "pFromInput";
+  const otherDdId = which === "from" ? "pToDropdown" : "pFromDropdown";
+
+  const inp = document.getElementById(inpId);
+  const dd = document.getElementById(ddId);
+  const otherInp = document.getElementById(otherId);
+  const otherDd = document.getElementById(otherDdId);
+  if (!inp || !dd) return;
+  if (otherDd) otherDd.style.display = "none";
+
+  const q = inp.value.trim().toLowerCase();
+  const otherVal = otherInp ? otherInp.value.trim() : "";
+
+  const connected = getConnectedPeregonNodes(otherVal);
+  const pool = connected || _peregonNodes;
+
+  const matches = (q
+    ? pool.filter(n => n.toLowerCase().includes(q))
+    : pool
+  ).sort((a, b) => {
+    if (q) {
+      const aS = a.toLowerCase().startsWith(q) ? 0 : 1;
+      const bS = b.toLowerCase().startsWith(q) ? 0 : 1;
+      if (aS !== bS) return aS - bS;
+    }
+    return a.localeCompare(b);
+  }).slice(0, 40);
+
+  if (!matches.length) {
+    dd.innerHTML = `<div class="drop-item"><span class="drop-name" style="color:var(--muted)">Ничего не найдено</span></div>`;
+  } else {
+    dd.innerHTML = matches.map(name => {
+      const safeName = name.replace(/'/g, "\'");
+      const tagText = connected ? "Соседний пункт" : "Станция / пункт";
+      return `
+        <div class="drop-item" onclick="pickPeregonNode('${which}', '${safeName}')">
+          <span class="drop-name">${name}</span>
+          <div class="drop-tags"><span class="drop-tag evr">${tagText}</span></div>
+        </div>
+      `;
+    }).join("");
+  }
+  dd.style.display = "block";
+}
+
+function pickPeregonNode(which, name) {
+  const inpId = which === "from" ? "pFromInput" : "pToInput";
+  const ddId = which === "from" ? "pFromDropdown" : "pToDropdown";
+  const otherId = which === "from" ? "pToInput" : "pFromInput";
+  document.getElementById(inpId).value = name;
+  document.getElementById(ddId).style.display = "none";
+
+  const aVal = document.getElementById("pFromInput").value.trim();
+  const bVal = document.getElementById("pToInput").value.trim();
+  if (aVal && bVal) {
+    searchPeregonBothWays();
+  } else {
+    const otherEl = document.getElementById(otherId);
+    if (otherEl) {
+      otherEl.focus();
+      onPeregonInput(which === "from" ? "to" : "from");
+    }
+  }
+}
+
+function swapPeregonStations() {
+  const fInp = document.getElementById("pFromInput");
+  const tInp = document.getElementById("pToInput");
+  const tmp = fInp.value;
+  fInp.value = tInp.value;
+  tInp.value = tmp;
+  if (fInp.value.trim() && tInp.value.trim()) {
+    searchPeregonBothWays();
+  }
+}
+
+function clearPeregonInputs() {
+  document.getElementById("pFromInput").value = "";
+  document.getElementById("pToInput").value = "";
+  document.getElementById("pFromDropdown").style.display = "none";
+  document.getElementById("pToDropdown").style.display = "none";
+}
+
+function searchPeregonBothWays() {
+  const aRaw = document.getElementById("pFromInput").value.trim();
+  const bRaw = document.getElementById("pToInput").value.trim();
+  const aNode = resolvePeregonNode(aRaw);
+  const bNode = resolvePeregonNode(bRaw);
+
+  document.getElementById("pFromDropdown").style.display = "none";
+  document.getElementById("pToDropdown").style.display = "none";
+
+  if (!aNode || !bNode) {
+    document.getElementById("contentArea").innerHTML =
+      `<div class="empty-state">Укажите оба пункта перегона в отдельных окнах (<b>От</b> и <b>До</b>).</div>`;
     return;
   }
-  const steps = path.filter(loc => {
-    const rows = DB.filter(r => r.loc === loc);
-    return rows.some(r => r.st === 0) || loc === fromName || loc === toName;
+  if (aNode.toLowerCase() === bNode.toLowerCase()) {
+    document.getElementById("contentArea").innerHTML =
+      `<div class="empty-state">Выберите два разных пункта перегона.</div>`;
+    return;
+  }
+
+  const pairSet = new Set([aNode.toLowerCase(), bNode.toLowerCase()]);
+  const matchingRows = DB.filter(r => {
+    if (r.st !== 0 || !r.loc || !r.loc.includes(" - ")) return false;
+    const parts = r.loc.split(" - ", 2).map(s => s.trim().toLowerCase());
+    return parts.length === 2 && parts[0] !== parts[1] && pairSet.has(parts[0]) && pairSet.has(parts[1]);
   });
+
+  currentLocation = null;
+
+  if (!matchingRows.length) {
+    document.getElementById("contentArea").innerHTML =
+      `<div class="empty-state">Прямой перегон между <b>${aNode}</b> и <b>${bNode}</b> в документе не найден.</div>`;
+    return;
+  }
+
+  const canonicalLoc = matchingRows[0].loc;
+  const hasEdel = matchingRows.some(r => r.infra === "EDEL");
+  const hasEvr = matchingRows.some(r => (r.infra || "EVR") === "EVR");
+  let infraBadges = "";
+  if (hasEvr) infraBadges += `<span class="infra-pill evr">Eesti Raudtee</span>`;
+  if (hasEdel) infraBadges += `<span class="infra-pill edel">Edelaraudtee</span>`;
+
+  const allDirsStr = Array.from(new Set(matchingRows.flatMap(r => r.dirs || []))).join(" • ");
+
   let html = `
-    <div class="route-summary">
-      <div style="font-size:17px;font-weight:800;color:#fff;">Участок: ${fromName} — ${toName}</div>
-      <div class="route-chain">${path.join(" → ")}</div>
+    <div class="peregon-banner">
+      <div class="loc-title-row">
+        <div style="font-size:18px;font-weight:800;color:#fff;">Перегон: ${aNode} ⇄ ${bNode}</div>
+        <div style="display:flex;gap:5px;">${infraBadges}</div>
+      </div>
+      <div class="loc-dir" style="margin-top:4px;">${allDirsStr}</div>
+      <div class="route-chain">В документе: <b>${canonicalLoc}</b> • Показаны все пути и оба направления (Paaris / Paaritu)</div>
     </div>
   `;
-  steps.forEach(loc => {
-    const rows = DB.filter(r => r.loc === loc);
-    if (!rows.length) return;
-    html += `<div class="route-step-title">${loc}</div>`;
-    rows.forEach(item => {
-      const isEdel = item.infra === "EDEL";
-      const titleRu = translateType(item.type) + (item.trk ? ` № ${item.trk}` : "");
-      const kmBadge = (item.km1 || item.km2) ? `${item.km1} – ${item.km2} км` : "";
-      html += `<div class="card"><div class="card-top"><div><div class="card-type">${titleRu}</div><div class="card-sub">${item.type} ${item.trk}</div></div>${kmBadge ? `<div class="km-badge">${kmBadge}</div>` : ""}</div><div class="speed-grid">`;
-      if (isEdel) {
-        const gClass = trainMode === "all" ? "speed-box highlight" : "speed-box highlight full";
-        html += `<div class="${gClass}"><div class="s-label">Грузовой (Kaubarong)</div>${formatSpeedValue(item.f_o25, item.note)}</div>`;
-        if (trainMode === "all") {
-          html += `<div class="speed-box"><div class="s-label">Пассажирский (Reisirong)</div>${formatSpeedValue(item.p_oth, item.note)}</div>`;
-        }
-      } else {
-        html += `<div class="speed-box highlight"><div class="s-label">Грузовой &gt; 25 т/ось</div>${formatSpeedValue(item.f_o25, item.note)}</div><div class="speed-box highlight"><div class="s-label">Грузовой ≤ 25 т/ось</div>${formatSpeedValue(item.f_u25, item.note)}</div>`;
-        if (trainMode === "all") {
-          html += `<div class="speed-box"><div class="s-label">Пасс. DMU / EMU</div>${formatSpeedValue(item.p_dmu || item.p_emu, item.note)}</div><div class="speed-box"><div class="s-label">Пасс. прочие (локом.)</div>${formatSpeedValue(item.p_oth, item.note)}</div>`;
-        }
+
+  matchingRows.forEach(item => {
+    const isEdel = item.infra === "EDEL";
+    const titleRu = translateType(item.type) + (item.trk ? ` № ${item.trk}` : "");
+    const kmBadge = (item.km1 || item.km2) ? `${item.km1} – ${item.km2} км` : "";
+    html += `<div class="card"><div class="card-top"><div><div class="card-type">${titleRu}</div><div class="card-sub">${item.type} ${item.trk}</div></div>${kmBadge ? `<div class="km-badge">${kmBadge}</div>` : ""}</div><div class="speed-grid">`;
+    if (isEdel) {
+      const gClass = trainMode === "all" ? "speed-box highlight" : "speed-box highlight full";
+      html += `<div class="${gClass}"><div class="s-label">Грузовой (Kaubarong)</div>${formatSpeedValue(item.f_o25, item.note)}</div>`;
+      if (trainMode === "all") {
+        html += `<div class="speed-box"><div class="s-label">Пассажирский (Reisirong)</div>${formatSpeedValue(item.p_oth, item.note)}</div>`;
       }
-      html += `</div>${item.note ? `<div class="note-box">⚠️ ${item.note}</div>` : ""}</div>`;
-    });
+    } else {
+      html += `<div class="speed-box highlight"><div class="s-label">Грузовой &gt; 25 т/ось</div>${formatSpeedValue(item.f_o25, item.note)}</div><div class="speed-box highlight"><div class="s-label">Грузовой ≤ 25 т/ось</div>${formatSpeedValue(item.f_u25, item.note)}</div>`;
+      if (trainMode === "all") {
+        html += `<div class="speed-box"><div class="s-label">Пасс. DMU / EMU</div>${formatSpeedValue(item.p_dmu || item.p_emu, item.note)}</div><div class="speed-box"><div class="s-label">Пасс. прочие (локом.)</div>${formatSpeedValue(item.p_oth, item.note)}</div>`;
+      }
+    }
+    html += `</div>${item.note ? `<div class="note-box">⚠️ ${item.note}</div>` : ""}</div>`;
   });
+
+  if (hasEdel) {
+    html += `
+      <div class="edel-footer">
+        <b>Общие правила Edelaraudtee AS (EDI-2026-KK-28):</b><br>
+        1. Не превышать конструкционную скорость подвижного состава.<br>
+        2. Снегоочиститель: в работе до <b>50 км/ч</b>, в транспортном положении — по скорости грузового поезда.<br>
+        3. На станционных путях, не указанных в таблице, максимальная скорость — до <b>15 км/ч</b>.
+      </div>
+    `;
+  }
+
   document.getElementById("contentArea").innerHTML = html;
 }
 
+// Top search box: strictly matches STATIONS (st===1) and PEREGONS (st===0) from DB (including reversed peregon order)
 searchInput.addEventListener("input", () => {
   const raw = searchInput.value.trim();
   const q = raw.toLowerCase();
   document.getElementById("clearBtn").style.display = q ? "block" : "none";
 
-  if (!q) {
-    dropdown.style.display = "none";
-    return;
-  }
-
-  const dashMatch = raw.match(/^(.+?)\s*[-–—]\s*(.+)$/);
-  if (dashMatch && dashMatch[2].trim().length > 0) {
-    const aResolved = resolveLocToken(dashMatch[1]);
-    const bResolved = resolveLocToken(dashMatch[2]);
-    if (aResolved && bResolved) {
-      const label = `${aResolved} - ${bResolved}`;
-      dropdown.innerHTML = `
-        <div class="drop-item" onclick="document.getElementById('searchInput').value='${label.replace(/'/g, "\'")}'; renderRangeSection('${aResolved.replace(/'/g, "\'")}','${bResolved.replace(/'/g, "\'")}');">
-          <span class="drop-name">Участок: ${aResolved} — ${bResolved}</span>
-          <div class="drop-tags"><span class="drop-tag evr">Участок</span></div>
-        </div>
-      `;
-      dropdown.style.display = "block";
-      return;
-    }
-  }
-
   const matches = allLocations
-    .filter(l => l.name.toLowerCase().includes(q))
+    .filter(l => {
+      if (!q) return true;
+      const nameLow = l.name.toLowerCase();
+      if (nameLow.includes(q)) return true;
+      // Also match reversed peregon string e.g. "Aegviidu - Kehra" -> "Kehra - Aegviidu"
+      if (!l.isStation && nameLow.includes(" - ")) {
+        const parts = nameLow.split(" - ", 2).map(s => s.trim());
+        const rev = `${parts[1]} - ${parts[0]}`;
+        if (rev.includes(q)) return true;
+      }
+      return false;
+    })
     .sort((a, b) => {
-      const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
-      const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
-      if (aStarts !== bStarts) return aStarts - bStarts;
+      if (q) {
+        const aStarts = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+        const bStarts = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+      }
       if (a.isStation !== b.isStation) return a.isStation ? -1 : 1;
       return a.name.localeCompare(b.name);
     })
-    .slice(0, 25);
+    .slice(0, 40);
 
   if (!matches.length) {
     dropdown.innerHTML = `<div class="drop-item"><span class="drop-name" style="color:var(--muted)">Ничего не найдено</span></div>`;
@@ -1726,9 +1914,12 @@ searchInput.addEventListener("input", () => {
       const infraTag = m.infras.has("EDEL")
         ? `<span class="drop-tag edel">EDEL</span>`
         : `<span class="drop-tag evr">EVR</span>`;
+      const dispName = !m.isStation && m.name.includes(" - ")
+        ? m.name.replace(" - ", " ⇄ ")
+        : m.name;
       return `
         <div class="drop-item" onclick="selectLocation('${m.name.replace(/'/g, "\'")}')">
-          <span class="drop-name">${m.name}</span>
+          <span class="drop-name">${dispName}</span>
           <div class="drop-tags">
             ${infraTag}
             <span class="drop-tag">${m.isStation ? "Станция" : "Перегон"}</span>
@@ -1741,14 +1932,16 @@ searchInput.addEventListener("input", () => {
 });
 
 searchInput.addEventListener("focus", () => {
-  if (searchInput.value.trim()) {
-    searchInput.dispatchEvent(new Event("input"));
-  }
+  searchInput.dispatchEvent(new Event("input"));
 });
 
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".search-wrap")) {
     dropdown.style.display = "none";
+    const fd = document.getElementById("pFromDropdown");
+    const td = document.getElementById("pToDropdown");
+    if (fd) fd.style.display = "none";
+    if (td) td.style.display = "none";
   }
 });
 
